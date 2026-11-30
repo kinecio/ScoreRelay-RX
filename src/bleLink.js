@@ -598,6 +598,8 @@ function getStats() {
           firmware: deviceInfo.firmware_version || null,
           wifiIp: deviceInfo.wifi_sta_ip || null,
           wifiProvision: deviceInfo.wifi_provision || null,
+          // Only a ScoreRelay Pro reports PoE; it is the one with lettered scoreboard ports.
+          pro: typeof deviceInfo.poe_present === 'boolean',
         }
       : null,
   };

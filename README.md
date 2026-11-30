@@ -145,7 +145,9 @@ graphics) exactly like the other modes, and a **Device** panel appears where you
 - see the device's ID, firmware and Wi-Fi address
 - scan for and join a Wi-Fi network
 - run the network connection test
-- view and change the scoreboard controller settings
+- pick the scoreboard controller (manufacturer, model, sport and scoreboard port) from the
+  device's own list; on a ScoreRelay Pro the port is shown by the letter on its lid label (A-D),
+  and the panel shows which port the current setting uses
 - set a new admin password (required if the device still has its default one)
 - restart the device
 

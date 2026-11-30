@@ -22,6 +22,7 @@
   const bleStatus = $('ble-status');
   const bleManage = $('ble-manage');
   let linkLoaded = false;
+  let blePro = false;   // a ScoreRelay Pro: scoreboard ports lettered A-D on its lid
   const outputJson = $('output-json');
   const outputTxt = $('output-txt');
   const outputTcp = $('output-tcp');
@@ -420,6 +421,7 @@
       bleStatus.textContent = BLE_PHASES[data.blePhase];
     }
     const d = data.bleDevice || {};
+    blePro = !!d.pro;
     const parts = [];
     if (d.deviceId) parts.push('ID ' + d.deviceId);
     if (d.firmware) parts.push('firmware ' + d.firmware);
@@ -577,30 +579,111 @@
     });
   });
 
+  // ---- Scoreboard controller: dropdowns built from the device's own list,
+  // with the port named the way it is labelled on the device.
+  const Ports = window.ScoreboardPorts;
+  const CTRL_FIELDS = ['manufacturer', 'model', 'sport', 'input_type'];
+  const CTRL_SELECTS = { manufacturer: 'ble-ctrl-manufacturer', model: 'ble-ctrl-model', sport: 'ble-ctrl-sport', input_type: 'ble-ctrl-input' };
+  let ctrlList = [];
+
+  function readCtrlJson() {
+    try { return JSON.parse($('ble-ctrl-config').value) || {}; } catch (_) { return null; }
+  }
+
+  function showPort(prefix, inputType) {
+    const letter = Ports.portLetter(inputType, blePro);
+    const badge = $(prefix + '-badge');
+    badge.textContent = letter;
+    badge.classList.toggle('hidden', !letter);
+    return letter;
+  }
+
+  function renderCtrlNow(cfg) {
+    const shown = !!(cfg && cfg.manufacturer);
+    $('ble-ctrl-now').classList.toggle('hidden', !shown);
+    if (!shown) return;
+    showPort('ble-ctrl-now', cfg.input_type);
+    setText('ble-ctrl-now-text', 'On the device now: ' + Ports.controllerName(cfg) + ' · ' + Ports.portLabel(cfg.input_type, blePro));
+  }
+
+  function renderCtrlPickers(current) {
+    const c = Ports.cascade(ctrlList, current, blePro);
+    CTRL_FIELDS.forEach((field) => {
+      const select = $(CTRL_SELECTS[field]);
+      select.innerHTML = '';
+      const blank = document.createElement('option');
+      blank.value = '';
+      blank.textContent = 'Select…';
+      select.appendChild(blank);
+      c.options[field].forEach((o) => {
+        const opt = document.createElement('option');
+        opt.value = o.value;
+        opt.textContent = o.label;
+        select.appendChild(opt);
+      });
+      select.value = c[field];
+    });
+    const hint = Ports.portHint(c.input_type, blePro);
+    $('ble-ctrl-port').classList.toggle('hidden', !hint);
+    showPort('ble-ctrl-port', c.input_type);
+    setText('ble-ctrl-port-text', hint);
+    return c;
+  }
+
+  // A dropdown changed: narrow the others, and write the choice into the JSON,
+  // which keeps the device's other settings as they were read.
+  CTRL_FIELDS.forEach((field) => {
+    $(CTRL_SELECTS[field]).addEventListener('change', () => {
+      const picked = {};
+      CTRL_FIELDS.forEach((f) => { picked[f] = $(CTRL_SELECTS[f]).value; });
+      const c = renderCtrlPickers(picked);
+      const cfg = readCtrlJson() || {};
+      CTRL_FIELDS.forEach((f) => { cfg[f] = c[f]; });
+      $('ble-ctrl-config').value = JSON.stringify(cfg, null, 2);
+    });
+  });
+
+  $('ble-ctrl-config').addEventListener('input', () => {
+    const cfg = readCtrlJson();
+    if (cfg) renderCtrlPickers(cfg);
+  });
+
   $('btn-ble-ctrl-load').addEventListener('click', () => {
+    setText('ble-ctrl-status', 'Loading…');
     busy($('btn-ble-ctrl-load'), () =>
-      bleCall('getControllerConfig')
+      bleCall('getControllerList')
+        .then((r) => {
+          ctrlList = (r && r.controllers) || [];
+          return bleCall('getControllerConfig');
+        })
         .then((cfg) => {
           $('ble-ctrl-config').value = JSON.stringify(cfg, null, 2);
-          $('ble-ctrl-config').classList.remove('hidden');
-          $('btn-ble-ctrl-save').classList.remove('hidden');
-          setText('ble-ctrl-status', '');
+          $('ble-ctrl-pickers').classList.remove('hidden');
+          renderCtrlNow(cfg);
+          renderCtrlPickers(cfg);
+          setText('ble-ctrl-status', ctrlList.length ? '' : 'The device did not list any controllers.');
         })
         .catch((err) => setText('ble-ctrl-status', err.message))
     );
   });
 
   $('btn-ble-ctrl-save').addEventListener('click', () => {
-    let cfg;
-    try {
-      cfg = JSON.parse($('ble-ctrl-config').value);
-    } catch (_) {
-      setText('ble-ctrl-status', 'That is not valid JSON.');
+    const cfg = readCtrlJson();
+    if (!cfg) {
+      setText('ble-ctrl-status', 'The JSON under "All settings as JSON" is not valid.');
+      return;
+    }
+    if (CTRL_FIELDS.some((f) => !cfg[f])) {
+      setText('ble-ctrl-status', 'Pick a manufacturer, model, sport and scoreboard port first.');
       return;
     }
     busy($('btn-ble-ctrl-save'), () =>
       bleCall('setControllerConfig', cfg)
-        .then(() => setText('ble-ctrl-status', 'Saved.'))
+        .then(() => {
+          renderCtrlNow(cfg);
+          const letter = Ports.portLetter(cfg.input_type, blePro);
+          setText('ble-ctrl-status', 'Saved.' + (letter ? ' Plug the scoreboard cable into port ' + letter + '.' : ''));
+        })
         .catch((err) => setText('ble-ctrl-status', err.message))
     );
   });
