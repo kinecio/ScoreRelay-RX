@@ -247,6 +247,7 @@ test('connects, signs in, and feeds live scoreboard fields to the outputs', asyn
   assert.strictEqual(stats.connected, true);
   assert.strictEqual(stats.phase, 'connected');
   assert.strictEqual(stats.device.deviceId, 'scorerelay0001');
+  assert.strictEqual(stats.device.pro, false, 'no PoE report, so not a ScoreRelay Pro');
   assert.ok(stats.messageCount >= 1);
   assert.strictEqual(device.maxInFlight, 1, 'the device must only ever see one request at a time');
 });

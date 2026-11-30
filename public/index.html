@@ -124,9 +124,21 @@
       <pre id="ble-nettest-result" class="hidden"></pre>
 
       <h3>Scoreboard controller</h3>
-      <button type="button" id="btn-ble-ctrl-load">Load current settings</button>
-      <textarea id="ble-ctrl-config" rows="8" spellcheck="false" class="hidden"></textarea>
-      <button type="button" id="btn-ble-ctrl-save" class="hidden">Save controller settings</button>
+      <p class="hint">Pick the scoreboard controller and the port its cable is plugged into. The setting is saved on the device, so it works without the cloud.</p>
+      <div class="port-now hidden" id="ble-ctrl-now"><span class="port-badge hidden" id="ble-ctrl-now-badge"></span><span id="ble-ctrl-now-text"></span></div>
+      <button type="button" id="btn-ble-ctrl-load">Load controllers</button>
+      <div id="ble-ctrl-pickers" class="hidden">
+        <label>Manufacturer <select id="ble-ctrl-manufacturer"></select></label>
+        <label>Model <select id="ble-ctrl-model"></select></label>
+        <label>Sport <select id="ble-ctrl-sport"></select></label>
+        <label>Scoreboard port <select id="ble-ctrl-input"></select></label>
+        <div class="port-now hidden" id="ble-ctrl-port"><span class="port-badge hidden" id="ble-ctrl-port-badge"></span><span id="ble-ctrl-port-text"></span></div>
+        <button type="button" id="btn-ble-ctrl-save">Save controller settings</button>
+        <details>
+          <summary>All settings as JSON</summary>
+          <textarea id="ble-ctrl-config" rows="8" spellcheck="false"></textarea>
+        </details>
+      </div>
       <p class="hint" id="ble-ctrl-status"></p>
 
       <h3>Cloud relay</h3>
@@ -199,6 +211,7 @@
     <a id="source-link" href="https://github.com/kinecio/ScoreRelay-RX" target="_blank" rel="noopener">Source code (AGPL-3.0)</a>
   </footer>
 
+  <script src="scoreboardPorts.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

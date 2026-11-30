@@ -122,6 +122,27 @@ button + button {
   margin: 0.5rem 0;
 }
 
+/* Scoreboard port letter, drawn like the A-D markers on a ScoreRelay Pro's lid label. */
+.port-now {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.5rem 0;
+}
+.port-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 0.3rem;
+  background: #111;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+
 .hidden {
   display: none !important;
 }
