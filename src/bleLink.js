@@ -26,6 +26,7 @@
 const { encodeRequest, ReplyAssembler, MIN_WRITE_PAYLOAD } = require('./bleFrame');
 const { feedEnvelope } = require('./scoreboardData');
 const { createTunnel } = require('./usbTunnel');
+const networkOutputs = require('./networkOutputs');
 
 const POLL_MS = 1000;
 const RPC_TIMEOUT_MS = 20000;
@@ -566,12 +567,28 @@ async function setRelay(enabled) {
   if (!isConnected()) throw new BleError('disconnected', 'Not connected to a device');
   if (mustChange) throw new BleError('must_change_password', 'Set a new admin password first');
   if (!pipeCapable) throw new BleError('unsupported', 'This device does not support the cloud relay');
-  await rpc('setTunnel', { enabled: !!enabled });
+  await networkOutputs.saveTunnel(rpc, !!enabled);
   try {
     await rpc('reboot', {}, MANAGEMENT_METHODS.reboot);
   } catch (err) {
     if (err.code !== 'timeout' && err.code !== 'disconnected') throw err;
   }
+}
+
+function requireReady() {
+  if (!isConnected()) throw new BleError('disconnected', 'Not connected to a device');
+  if (mustChange) throw new BleError('must_change_password', 'Set a new admin password first');
+}
+
+/** The Ethernet bridge and cloud tunnel settings (see networkOutputs.js). */
+async function readNetworkOutputs() {
+  requireReady();
+  return networkOutputs.read(rpc);
+}
+
+async function setEthernetBridge(bridge) {
+  requireReady();
+  return networkOutputs.saveBridge(rpc, bridge);
 }
 
 function getStats() {
@@ -624,6 +641,8 @@ module.exports = {
   call,
   changePassword,
   setRelay,
+  readNetworkOutputs,
+  setEthernetBridge,
   getStats,
   shutdown,
 };

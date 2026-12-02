@@ -23,12 +23,19 @@
 
 'use strict';
 
-const { UsbFrameParser, buildCtrlFrame, buildFrame, splitPayload, CH_STATE, CH_CTRL, CH_PIPE } = require('./usbFrame');
+const { UsbFrameParser, buildCtrlFrame, buildFrame, splitPayload, CH_STATE, CH_CTRL, CH_PIPE, CH_ADMIN } = require('./usbFrame');
 const { feedEnvelope } = require('./scoreboardData');
 const usbTunnel = require('./usbTunnel');
+const networkOutputs = require('./networkOutputs');
+const { UsbAdmin } = require('./usbAdmin');
 
 const PING_INTERVAL_MS = 5000;
 const RECONNECT_DELAY_MS = 3000;
+// After a restart asked for here the port can stay open, but the device has
+// forgotten this computer: say hello again until it answers.
+const RESTART_WAIT_MS = 3000;
+const REHELLO_MS = 2000;
+const REHELLO_TRIES = 30;
 
 let transportFactory = null; // lazily defaults to the real `serialport`
 let port = null;
@@ -47,6 +54,9 @@ let receiver = null;
 let receiverSeenAt = 0;
 const RECEIVER_STALE_MS = 8000;
 let pendingReceiverReply = null; // { resolve, reject, timer }
+let rehelloTimer = null;
+let restartWaitMs = RESTART_WAIT_MS;
+const admin = new UsbAdmin((bytes) => writeFrame(CH_ADMIN, bytes));
 
 function defaultTransport() {
   // Lazy so the module loads (and tests run) without the native dependency.
@@ -80,6 +90,20 @@ async function listPorts() {
 function clearTimers() {
   if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  stopRehello();
+}
+
+function stopRehello() {
+  if (rehelloTimer) { clearTimeout(rehelloTimer); rehelloTimer = null; }
+}
+
+function rehello(tries = REHELLO_TRIES, delay = restartWaitMs) {
+  stopRehello();
+  if (tries <= 0) return;
+  rehelloTimer = setTimeout(() => {
+    sendCtrl({ t: 'hello' });
+    rehello(tries - 1, REHELLO_MS);
+  }, delay);
 }
 
 function scheduleReconnect() {
@@ -139,6 +163,7 @@ function handleCtrl(payload) {
   }
 
   if (obj.t !== 'hello') return;
+  stopRehello();
   // A hello means the device has just (re)attached this computer and started its cloud
   // connection from scratch. Drop any socket left over from the previous session so the
   // device's fresh handshake gets a fresh connection to the cloud instead of being fed
@@ -169,6 +194,8 @@ function onData(chunk) {
       handleCtrl(frame.payload);
     } else if (frame.channel === CH_PIPE) {
       usbTunnel.sendToCloud(frame.payload);
+    } else if (frame.channel === CH_ADMIN) {
+      admin.handleFrame(frame.payload);
     }
   }
 }
@@ -201,6 +228,7 @@ function connect() {
       done(false);
     });
     port.on('close', () => {
+      admin.reset('The device was unplugged or restarted');
       if (opened) scheduleReconnect();
     });
     port.open((err) => {
@@ -236,6 +264,7 @@ function close() {
   usbTunnel.reset();
   receiver = null;
   receiverSeenAt = 0;
+  admin.reset();
   if (pendingReceiverReply) {
     clearTimeout(pendingReceiverReply.timer);
     pendingReceiverReply.reject(new Error('The connection was closed'));
@@ -301,6 +330,47 @@ function receiverSet({ key, generateKey, channel } = {}) {
   });
 }
 
+/** Sign in to the device, then run `work(rpc)`. The password is used once and not kept. */
+async function withDevice(password, work) {
+  if (!isConnected()) throw new Error("Connect to the device's USB port first");
+  if (typeof password !== 'string' || !password) throw new Error("Enter the device's admin password");
+  const rpc = (method, params, timeoutMs) => admin.rpc(method, params, timeoutMs);
+  const r = await rpc('login', { password });
+  if (r.must_change_password) {
+    throw new Error('This device is still using its default password. Connect over Bluetooth and set a new one first.');
+  }
+  return work(rpc);
+}
+
+/** The Ethernet bridge and cloud tunnel settings (see networkOutputs.js). */
+function readNetworkOutputs(password) {
+  return withDevice(password, (rpc) => networkOutputs.read(rpc));
+}
+
+function setEthernetBridge(password, bridge) {
+  return withDevice(password, (rpc) => networkOutputs.saveBridge(rpc, bridge));
+}
+
+/** Turn the cloud tunnel on or off and restart the device, which is what applies it. */
+function setCloudTunnel(password, enabled) {
+  return withDevice(password, async (rpc) => {
+    await networkOutputs.saveTunnel(rpc, enabled);
+    try {
+      await rpc('reboot', {}, 4000);
+    } catch (err) {
+      // The device restarts right after answering, so the answer can vanish.
+      if (err.code !== 'timeout' && err.code !== 'disconnected') throw err;
+    }
+    usbTunnel.reset();
+    if (opened) rehello();
+  });
+}
+
+/** Override how long to wait after a restart (tests). */
+function setTimings(t) {
+  if (t && t.restartWaitMs > 0) restartWaitMs = t.restartWaitMs;
+}
+
 function getStats() {
   return {
     receiver: getReceiver(),
@@ -328,4 +398,8 @@ module.exports = {
   getStats,
   getReceiver,
   receiverSet,
+  readNetworkOutputs,
+  setEthernetBridge,
+  setCloudTunnel,
+  setTimings,
 };

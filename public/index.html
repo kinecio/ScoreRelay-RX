@@ -62,6 +62,30 @@
             <button type="button" id="btn-usb-receiver-save">Save receiver settings</button>
             <p class="hint" id="usb-receiver-status"></p>
           </div>
+          <details id="usb-network" class="hidden">
+            <summary>Ethernet bridge and cloud tunnel</summary>
+            <p class="hint">Most setups need neither of these. Enter the device's admin password to see what it uses now.</p>
+            <label>Device admin password <input type="password" id="usb-net-password" autocomplete="off"></label>
+            <button type="button" id="btn-usb-net-load">Show settings</button>
+            <div id="usb-bridge" class="hidden">
+            <h3>Ethernet bridge output</h3>
+            <p class="hint">Sends the scores over the local network to a second ScoreRelay. Leave it off unless you use a second ScoreRelay as a wired receiver.</p>
+            <label>Ethernet bridge output
+        <select id="usb-bridge-on"><option value="off">Off</option><option value="on">On</option></select>
+      </label>
+      <label>Bridge peer host <input type="text" id="usb-bridge-host" placeholder="Receiver's IP address or .local name" autocomplete="off" spellcheck="false"></label>
+      <label>Bridge port <input type="number" id="usb-bridge-port" value="1011" min="1" max="65535"></label>
+      <button type="button" id="btn-usb-bridge-save">Save Ethernet bridge</button>
+            </div>
+            <div id="usb-tunnel" class="hidden">
+            <h3>USB cloud tunnel</h3>
+            <p class="hint">Lets the device reach the cloud through this computer when it has no working network. Keep this app running while you use it. Devices with older firmware stop using Wi-Fi and Ethernet while it is on.</p>
+            <p class="hint" id="usb-tunnel-now"></p>
+            <button type="button" id="btn-usb-tunnel-on">Turn on and restart</button>
+            <button type="button" id="btn-usb-tunnel-off">Turn off and restart</button>
+            </div>
+            <p class="hint" id="usb-net-status"></p>
+          </details>
         </div>
 
         <div id="ble-fields" class="mode-fields hidden">
@@ -141,10 +165,23 @@
       </div>
       <p class="hint" id="ble-ctrl-status"></p>
 
-      <h3>Cloud relay</h3>
+      <h3>Cloud relay (USB cloud tunnel)</h3>
       <p class="hint" id="ble-relay-status"></p>
       <button type="button" id="btn-ble-relay-on" class="hidden">Enable cloud relay</button>
       <button type="button" id="btn-ble-relay-off" class="hidden">Disable cloud relay</button>
+
+      <h3>Ethernet bridge output</h3>
+      <p class="hint">Sends the scores over the local network to a second ScoreRelay. Leave it off unless you use a second ScoreRelay as a wired receiver.</p>
+      <div id="ble-bridge" class="hidden">
+      <label>Ethernet bridge output
+        <select id="ble-bridge-on"><option value="off">Off</option><option value="on">On</option></select>
+      </label>
+      <label>Bridge peer host <input type="text" id="ble-bridge-host" placeholder="Receiver's IP address or .local name" autocomplete="off" spellcheck="false"></label>
+      <label>Bridge port <input type="number" id="ble-bridge-port" value="1011" min="1" max="65535"></label>
+      <button type="button" id="btn-ble-bridge-save">Save Ethernet bridge</button>
+      </div>
+      <button type="button" id="btn-ble-bridge-load">Show settings</button>
+      <p class="hint" id="ble-bridge-status"></p>
 
       <h3>Firmware update</h3>
       <p class="hint">The device downloads the update itself over its own Wi-Fi, so it must be connected to a network. Keep it powered until it has restarted.</p>
