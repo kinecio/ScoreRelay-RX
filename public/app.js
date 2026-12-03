@@ -95,6 +95,7 @@
         btnRawData.setAttribute('aria-pressed', data.rawDataMode === true ? 'true' : 'false');
         btnConnect.disabled = connected;
         btnDisconnect.disabled = !connected;
+        showWrongPort();
       })
       .catch(() => {
         connectionStatus.textContent = 'Disconnected';
@@ -226,6 +227,20 @@
   // stays up without this page. The page only lists ports and asks the
   // server to open or close one.
 
+  const usbWrongPort = $('usb-wrong-port');
+  let usbPorts = [];
+  $('usb-pro-port').innerHTML = window.ProUsb.proUsbHtml(2, true);
+
+  // Says so when the picked port looks like the wrong one of a Pro's two USB-C ports.
+  function showWrongPort() {
+    // Once connected, the device answered, so the cable is not in the wrong place.
+    const text = btnConnect.disabled ? '' : window.ProUsb.wrongPortHint(usbPorts.find((p) => p.path === usbPortSelect.value));
+    if (usbWrongPort.textContent !== text) usbWrongPort.textContent = text;   // do not re-announce it
+    usbWrongPort.classList.toggle('hidden', !text);
+  }
+
+  if (usbPortSelect) usbPortSelect.addEventListener('change', showWrongPort);
+
   function loadUsbPorts() {
     if (!usbPortSelect) return Promise.resolve();
     let previous = usbPortSelect.value;
@@ -239,6 +254,7 @@
       .then((res) => res.json())
       .then((data) => {
         const ports = (data && data.ports) || [];
+        usbPorts = ports;
         usbPortSelect.innerHTML = '';
         if (!ports.length) {
           const none = document.createElement('option');
@@ -250,18 +266,26 @@
         ports.forEach((p) => {
           const opt = document.createElement('option');
           opt.value = p.path;
-          opt.textContent = (p.label ? p.label + ' — ' : '') + p.path;
+          const guess = window.ProUsb.portGuess(p);
+          opt.textContent = (p.label ? p.label + ' — ' : '') + p.path + (guess ? ' (' + guess + ')' : '');
           usbPortSelect.appendChild(opt);
         });
         if (previous && ports.some((p) => p.path === previous)) usbPortSelect.value = previous;
+        else {
+          // First time: start on the Pro's right port rather than whichever came first.
+          const pro = ports.filter((p) => p.likelyPro);
+          if (pro.length === 1) usbPortSelect.value = pro[0].path;
+        }
       })
       .catch(() => {
+        usbPorts = [];
         usbPortSelect.innerHTML = '';
         const failed = document.createElement('option');
         failed.value = '';
         failed.textContent = 'Could not list USB ports';
         usbPortSelect.appendChild(failed);
-      });
+      })
+      .then(showWrongPort);
   }
 
   if (btnRefreshUsb) btnRefreshUsb.addEventListener('click', () => loadUsbPorts());
@@ -624,7 +648,11 @@
       });
       select.value = c[field];
     });
-    const hint = Ports.portHint(c.input_type, blePro);
+    // A Fair-Play MP-80 uses one of the Pro's two USB-C ports: show which one.
+    const usb = blePro && c.input_type === 'usb_cdc';
+    $('ble-ctrl-usb').classList.toggle('hidden', !usb);
+    $('ble-ctrl-usb').innerHTML = usb ? window.ProUsb.proUsbHtml(1, false) : '';
+    const hint = usb ? '' : Ports.portHint(c.input_type, blePro);
     $('ble-ctrl-port').classList.toggle('hidden', !hint);
     showPort('ble-ctrl-port', c.input_type);
     setText('ble-ctrl-port-text', hint);
@@ -683,7 +711,9 @@
         .then(() => {
           renderCtrlNow(cfg);
           const letter = Ports.portLetter(cfg.input_type, blePro);
-          setText('ble-ctrl-status', 'Saved.' + (letter ? ' Plug the scoreboard cable into port ' + letter + '.' : ''));
+          const usb = blePro && cfg.input_type === 'usb_cdc';
+          setText('ble-ctrl-status', 'Saved.' + (letter ? ' Plug the scoreboard cable into port ' + letter + '.' : '') +
+            (usb ? " Plug the MP-80's USB cable into USB-C port #1, " + window.ProUsb.PRO_USB[1].where + '.' : ''));
         })
         .catch((err) => setText('ble-ctrl-status', err.message))
     );

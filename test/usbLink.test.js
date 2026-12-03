@@ -95,7 +95,7 @@ test('open sends hello, streams state, and advertises the tunnel destination', a
   const ports = await usbLink.listPorts();
   assert.deepStrictEqual(ports, [{
     path: '/dev/ttyFAKE0', label: 'ScoreRelay', manufacturer: 'ScoreRelay', serialNumber: '',
-    vendorId: '', productId: '', likelyReceiver: false,
+    vendorId: '', productId: '', likelyReceiver: false, likelyPro: false,
   }]);
 
   const opened = await usbLink.open('/dev/ttyFAKE0');
@@ -170,18 +170,21 @@ function rxStatus(extra) {
   });
 }
 
-test('a Espressif USB serial port is flagged as a likely wireless receiver', async () => {
+test('a wireless receiver and a ScoreRelay Pro are told apart by their USB port', async () => {
   class EspPort extends FakeSerialPort {
     static list() {
       return Promise.resolve([
         { path: '/dev/ttyESP', vendorId: '303A', productId: '1001' },
         { path: '/dev/ttyOTHER', vendorId: '0403', productId: '6001' },
+        { path: 'COM8', vendorId: '1A86', productId: '7523' },
+        { path: 'COM9', vendorId: '1A86', productId: '55D3' },
       ]);
     }
   }
   usbLink.setTransportFactory(() => EspPort);
   const ports = await usbLink.listPorts();
-  assert.deepStrictEqual(ports.map((p) => p.likelyReceiver), [true, false]);
+  assert.deepStrictEqual(ports.map((p) => p.likelyReceiver), [true, false, false, false]);
+  assert.deepStrictEqual(ports.map((p) => p.likelyPro), [false, false, true, false]);
   usbLink.setTransportFactory(null);
 });
 

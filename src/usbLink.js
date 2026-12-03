@@ -82,8 +82,11 @@ async function listPorts() {
     serialNumber: p.serialNumber || '',
     vendorId: p.vendorId || '',
     productId: p.productId || '',
-    // Espressif's built-in USB serial port: what the wireless receiver shows up as.
+    // Espressif's built-in USB serial port: what the wireless receiver shows up as (and a
+    // ScoreRelay Pro whose cable is in the wrong one of its two USB-C ports, #1).
     likelyReceiver: String(p.vendorId || '').toLowerCase() === '303a',
+    // The USB serial chip on a ScoreRelay Pro's USB-C port #2, the one for a computer.
+    likelyPro: String(p.vendorId || '').toLowerCase() === '1a86' && String(p.productId || '').toLowerCase() === '7523',
   }));
 }
 

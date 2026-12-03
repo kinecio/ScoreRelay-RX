@@ -45,8 +45,10 @@
           <p class="hint">Connect a ScoreRelay device with a USB cable. Works even when the device has
             no Wi-Fi or network at all. The connection runs inside this app, so it stays up without
             keeping this page open.</p>
+          <div class="pro-usb" id="usb-pro-port"></div>
           <label>USB port <select id="usb-port-select"><option value="">Loading…</option></select></label>
           <button type="button" id="btn-refresh-usb">Refresh ports</button>
+          <p class="port-warning hidden" id="usb-wrong-port" role="alert"></p>
           <p class="hint" id="usb-port-name"></p>
           <div id="usb-receiver" class="hidden">
             <h3>Wireless receiver</h3>
@@ -157,6 +159,7 @@
         <label>Sport <select id="ble-ctrl-sport"></select></label>
         <label>Scoreboard port <select id="ble-ctrl-input"></select></label>
         <div class="port-now hidden" id="ble-ctrl-port"><span class="port-badge hidden" id="ble-ctrl-port-badge"></span><span id="ble-ctrl-port-text"></span></div>
+        <div class="pro-usb hidden" id="ble-ctrl-usb"></div>
         <button type="button" id="btn-ble-ctrl-save">Save controller settings</button>
         <details>
           <summary>All settings as JSON</summary>
@@ -249,6 +252,7 @@
   </footer>
 
   <script src="scoreboardPorts.js"></script>
+  <script src="proUsb.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
