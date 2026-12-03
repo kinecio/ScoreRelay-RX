@@ -129,6 +129,21 @@ button + button {
   gap: 0.6rem;
   margin: 0.5rem 0;
 }
+.pro-usb {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.pro-usb.hidden {
+  display: none;
+}
+#usb-port-select {
+  max-width: 100%;
+}
+.port-warning {
+  color: #ffc233;
+}
 .port-badge {
   flex: none;
   display: inline-flex;

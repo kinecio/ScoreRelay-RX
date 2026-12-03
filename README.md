@@ -90,8 +90,11 @@ mode; Local device mode is unaffected and always works.
 Use this when the device has no network connection of its own — connect it to this
 computer with a USB cable.
 
-1. Pick **USB device (this computer)** as the connection mode.
-2. Choose the device's port (click **Refresh ports** if it isn't listed yet), then
+1. Plug the device into this computer. A **ScoreRelay Pro has two USB-C ports**: use **USB-C port #2, the
+   one next to port D (the 9-pin port)**. Port #1, next to the Ethernet port, is only for a Fair-Play MP-80.
+   The app shows a drawing.
+2. Pick **USB device (this computer)** as the connection mode.
+3. Choose the device's port (click **Refresh ports** if it isn't listed yet), then
    click **Connect**.
 
 The app opens the port itself and keeps it open, reconnecting if the cable is
@@ -122,7 +125,7 @@ device on a USB cable, so everything in "USB device mode" applies: live data, an
 when the device is set up for it.
 
 1. Plug the receiver into this computer and choose **USB device (this computer)** as the connection mode.
-   Its USB port is the one marked as a likely receiver in the list.
+   Its USB port is the one marked "likely a wireless receiver" in the list.
 2. Connect. A **Wireless receiver** card appears with the receiver's address and, once the scoreboard
    device is in range, its signal strength.
 3. Pair once: pick a channel and tick **Create a new key**, then save. The key is shown once, and the

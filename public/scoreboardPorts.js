@@ -75,7 +75,7 @@
     if (!isPro || !p) return '';
     return p.letter
       ? 'Plug the scoreboard cable into port ' + p.letter + '. The letter is on the label on the lid.'
-      : 'Plug the scoreboard cable into USB-C port #1.';
+      : 'Plug the scoreboard cable into USB-C port #1, the one next to the Ethernet port.';
   }
 
   function manufacturerName(m) {
