@@ -24,6 +24,12 @@ name: Desktop apps
 
 on:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Which installers to build (a tag always builds both)
+        type: choice
+        options: [all, windows, mac]
+        default: all
   push:
     tags: ['v*']
 
@@ -37,6 +43,7 @@ jobs:
 
   mac:
     needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms != 'windows'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -70,6 +77,7 @@ jobs:
 
   windows:
     needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms != 'mac'
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -96,6 +104,14 @@ jobs:
           name: ScoreRelay-RX-Windows-unsigned
           path: release/ScoreRelay-RX-win-x64.exe
           retention-days: 7
+          if-no-files-found: error
+
+      # The portable single-file .exe (no installer). Not signed by SignPath: only the installer is submitted.
+      - name: Upload portable exe
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: ScoreRelay-RX-Windows-portable
+          path: release/ScoreRelay-RX-portable-win-x64.exe
           if-no-files-found: error
 
       - name: Sign with SignPath
@@ -165,13 +181,14 @@ jobs:
           mkdir assets
           # Names must match the links on the download page (docs/index.html).
           cp dist/ScoreRelay-RX-Windows/ScoreRelay-RX-win-x64.exe assets/
+          cp dist/ScoreRelay-RX-Windows-portable/ScoreRelay-RX-portable-win-x64.exe assets/
           for f in dist/ScoreRelay-RX-macOS/*.dmg; do
             case "$f" in
               *arm64*) cp "$f" assets/ScoreRelay-RX-mac-arm64.dmg ;;
               *)       cp "$f" assets/ScoreRelay-RX-mac-intel.dmg ;;
             esac
           done
-          [ "$(ls assets | wc -l)" -eq 3 ] || { echo "::error::Expected 3 installers"; ls -R dist; exit 1; }
+          [ "$(ls assets | wc -l)" -eq 4 ] || { echo "::error::Expected 4 installers"; ls -R dist; exit 1; }
           (cd assets && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Create the draft release
