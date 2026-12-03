@@ -1,6 +1,6 @@
 {
   "name": "scorerelay-rx",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "ScoreRelay-RX: cloud/local/USB/Bluetooth scoreboard data relay with web UI",
   "main": "electron/main.js",
   "bin": "src/server.js",
