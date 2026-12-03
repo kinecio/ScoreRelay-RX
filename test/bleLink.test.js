@@ -36,6 +36,7 @@ class FakeDevice {
     this.loggedIn = false;
     this.tunnel = opts.tunnel === undefined ? { enabled: true, provisioned: true, tunnel: { host: 'relay.invalid', port: 4443 } } : opts.tunnel;
     this.oldFirmware = !!opts.oldFirmware;
+    this.settings = opts.settings || null;
     this.state = { v: 1, seq: 1, type: 'state', sport: 'basketball', fields: { home_score: '10', away_score: '8', clock: '12:34' } };
     this.assembler = new ReplyAssembler();
   }
@@ -83,6 +84,11 @@ class FakeDevice {
       case 'setTunnel':
         this.tunnel = { enabled: !!req.params.enabled, provisioned: true, tunnel: { host: 'relay.invalid', port: 4443 } };
         return ok({ status: 'success', applies: 'after_restart' });
+      case 'getSettings':
+        return this.settings ? ok({ ...this.settings }) : err('unknown_method', 'getSettings');
+      case 'setSettings':
+        this.settings = { ...this.settings, ...req.params };
+        return ok({ status: 'success' });
       case 'otaCheck':
         return ok({ update_available: true, version: '9.9.9', current_version: '1.2.3' });
       case 'otaApply':
@@ -516,4 +522,29 @@ test('relay: cannot be toggled on a device without the pipe or when signed out',
   await assert.rejects(() => bleLink.setRelay(true), (e) => e.code === 'disconnected');
   await bleLink.open({ id: 'dev-1', adminPassword: PASSWORD });
   await assert.rejects(() => bleLink.setRelay(true), (e) => e.code === 'unsupported');
+});
+
+const SETTINGS = {
+  http_endpoint_enabled: true, mqtt_config_enabled: true, tcp_feed_enabled: true, test_cloud_data_enabled: false,
+  wireless_output_enabled: false, wireless_output_network_id: 1, wireless_output_channel: 1,
+  ethernet_bridge_output_enabled: false, ethernet_bridge_peer_host: '', ethernet_bridge_port: 1011,
+  usb_tunnel_enabled: true, usb_tunnel_port: 18883,
+};
+
+test('ethernet bridge: is read and saved over Bluetooth', async () => {
+  const { device } = setup({ settings: { ...SETTINGS } });
+  await assert.rejects(() => bleLink.readNetworkOutputs(), (e) => e.code === 'disconnected');
+  await bleLink.open({ id: 'dev-1', adminPassword: PASSWORD });
+  assert.deepStrictEqual((await bleLink.readNetworkOutputs()).bridge, { enabled: false, host: '', port: 1011 });
+  const after = await bleLink.setEthernetBridge({ enabled: true, host: '10.0.0.8', port: 1200 });
+  assert.deepStrictEqual(after.bridge, { enabled: true, host: '10.0.0.8', port: 1200 });
+  assert.strictEqual(device.settings.tcp_feed_enabled, true);
+});
+
+test('relay: stays on while the device is in Bridge mode', async () => {
+  const { device } = setup({ settings: { ...SETTINGS } });
+  device.linkRole = 'tx';
+  await bleLink.open({ id: 'dev-1', adminPassword: PASSWORD });
+  await assert.rejects(() => bleLink.setRelay(false), /Bridge mode/);
+  assert.ok(!device.requests.some((r) => r.method === 'setTunnel'));
 });

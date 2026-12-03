@@ -11,7 +11,8 @@
  * agree on frame boundaries.
  *
  * Channels the app uses: STATE (live envelope), CTRL (hello/ping), PIPE (the
- * device's already-encrypted cloud bytes, relayed by usbTunnel.js).
+ * device's already-encrypted cloud bytes, relayed by usbTunnel.js), ADMIN
+ * (device settings, usbAdmin.js).
  */
 
 'use strict';
@@ -24,6 +25,7 @@ const MAX_PAYLOAD = 2048;
 const CH_STATE = 0x01;
 const CH_PIPE = 0x02;
 const CH_CTRL = 0x03;
+const CH_ADMIN = 0x04;
 
 function crc16(bytes) {
   let crc = 0xffff;
@@ -136,6 +138,7 @@ module.exports = {
   CH_STATE,
   CH_PIPE,
   CH_CTRL,
+  CH_ADMIN,
   crc16,
   buildFrame,
   buildCtrlFrame,

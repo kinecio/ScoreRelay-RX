@@ -103,6 +103,15 @@ If the device is set up to reach the ScoreRelay cloud over USB, RX carries that
 connection as well; the device's traffic stays encrypted end to end.
 
 USB mode uses the `serialport` package (installed by `npm install`) for the port.
+
+### Ethernet bridge and cloud tunnel
+
+Two device settings most people never need. In USB mode, open **Ethernet bridge and cloud tunnel**,
+enter the device's admin password and click **Show settings**. In Bluetooth mode, the Ethernet bridge
+is in the **Device** section, and the cloud tunnel is the **Cloud relay** there.
+
+- **Ethernet bridge output** sends the scores over the local network to a second ScoreRelay.
+- **USB cloud tunnel** lets the device reach the cloud through this computer. Changing it restarts the device.
 No extra system drivers are needed on macOS, Linux, or Windows.
 
 ## Wireless receiver (USB)

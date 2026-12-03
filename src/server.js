@@ -82,7 +82,7 @@ function isLocalRequest(req) {
 
 function requireLocal(req, res, next) {
   if (isLocalRequest(req)) return next();
-  return res.status(403).json({ ok: false, error: 'Bluetooth controls are only available from this computer' });
+  return res.status(403).json({ ok: false, error: 'Device controls are only available from this computer' });
 }
 
 app.post('/api/connect', (req, res) => {
@@ -154,6 +154,38 @@ app.post('/api/usb/receiver', requireLocal, (req, res) => {
   usbLink.receiverSet({ key: body.key, generateKey: body.generateKey === true, channel: body.channel })
     .then((result) => res.json({ ok: true, ...result }))
     .catch((err) => res.status(400).json({ ok: false, error: err.message || 'Could not pair the receiver' }));
+});
+
+// -- Ethernet bridge and cloud tunnel -----------------------------------
+// Device settings, changed over whichever cable or Bluetooth link is in use.
+// Loopback only, like everything else that can change a device. Over USB each
+// request carries the device's admin password, which is used once and not kept.
+
+function networkFailure(res, err) {
+  res.status(400).json({ ok: false, error: (err && err.message) || 'The request failed', code: (err && err.code) || null });
+}
+
+app.post('/api/network-outputs/read', requireLocal, (req, res) => {
+  const { link, password } = req.body || {};
+  const run = link === 'usb' ? usbLink.readNetworkOutputs(password) : bleLink.readNetworkOutputs();
+  run.then((r) => res.json({ ok: true, ...r })).catch((err) => networkFailure(res, err));
+});
+
+app.post('/api/network-outputs/bridge', requireLocal, (req, res) => {
+  const { link, password, enabled, host, port } = req.body || {};
+  if (typeof enabled !== 'boolean') return res.status(400).json({ ok: false, error: 'enabled (boolean) is required' });
+  const bridge = { enabled, host, port };
+  const run = link === 'usb' ? usbLink.setEthernetBridge(password, bridge) : bleLink.setEthernetBridge(bridge);
+  run.then((r) => res.json({ ok: true, ...r })).catch((err) => networkFailure(res, err));
+});
+
+// Over Bluetooth this is /api/ble/relay (the same device setting).
+app.post('/api/usb/tunnel', requireLocal, (req, res) => {
+  const { password, enabled } = req.body || {};
+  if (typeof enabled !== 'boolean') return res.status(400).json({ ok: false, error: 'enabled (boolean) is required' });
+  usbLink.setCloudTunnel(password, enabled)
+    .then(() => res.json({ ok: true }))
+    .catch((err) => networkFailure(res, err));
 });
 
 // -- Bluetooth device mode ----------------------------------------------

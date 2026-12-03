@@ -256,3 +256,74 @@ test('a hello drops the old cloud socket so the device starts a fresh connection
   usbTunnel.setConnector(null);
   usbLink.setTransportFactory(null);
 });
+
+test('settings over USB: signs in, answers in pieces, and says hello again after a restart', async () => {
+  FakeSerialPort.instances = [];
+  usbLink.setTransportFactory(() => FakeSerialPort);
+  usbLink.setTimings({ restartWaitMs: 20 });
+  await assert.rejects(() => usbLink.readNetworkOutputs('pw'), /Connect to the device/);
+  await usbLink.open('/dev/ttyFAKE0');
+  const port = FakeSerialPort.instances[0];
+  const settings = {
+    http_endpoint_enabled: true, mqtt_config_enabled: true, tcp_feed_enabled: true, test_cloud_data_enabled: false,
+    ethernet_bridge_output_enabled: false, ethernet_bridge_peer_host: '', ethernet_bridge_port: 1011, usb_tunnel_enabled: false,
+  };
+  let hellos = 0;
+  const parser = new Usb.UsbFrameParser();
+  const answer = (req) => {
+    if (req.method === 'login') {
+      return req.params.password === 'pw' ? { ok: true, result: {} } : { ok: false, error: { code: 'unauthorized', message: 'Invalid password' } };
+    }
+    if (req.method === 'getSettings') return { ok: true, result: settings };
+    if (req.method === 'setSettings') { Object.assign(settings, req.params); return { ok: true, result: {} }; }
+    if (req.method === 'setTunnel') { settings.usb_tunnel_enabled = req.params.enabled; return { ok: true, result: {} }; }
+    if (req.method === 'reboot') return { ok: true, result: {} };
+    return { ok: false, error: { code: 'unknown_method', message: req.method } };
+  };
+  port.write = (chunk) => {
+    for (const f of parser.feed(chunk)) {
+      if (f.channel === Usb.CH_CTRL && decodeCtrl(f).t === 'hello') {
+        hellos++;
+        setImmediate(() => port.emit('data', Usb.buildCtrlFrame({ t: 'hello', fw: '2.1.0' })));
+      }
+      if (f.channel !== Usb.CH_ADMIN) continue;
+      const req = JSON.parse(f.payload.toString('utf8'));
+      const text = Buffer.from(JSON.stringify({ id: req.id, ...answer(req) }), 'utf8');
+      setImmediate(() => {
+        for (let off = 0, seq = 0; off < text.length; off += 40, seq++) {
+          const head = Buffer.from([text.length >> 8, text.length & 0xff, seq]);
+          port.emit('data', Usb.buildFrame(Usb.CH_ADMIN, Buffer.concat([head, text.subarray(off, off + 40)])));
+        }
+      });
+    }
+    return true;
+  };
+
+  await assert.rejects(() => usbLink.readNetworkOutputs(''), /admin password/);
+  await assert.rejects(() => usbLink.readNetworkOutputs('wrong'), /Invalid password/);
+  assert.deepStrictEqual(await usbLink.readNetworkOutputs('pw'), {
+    bridge: { enabled: false, host: '', port: 1011 }, tunnel: { enabled: false, required: false },
+  });
+  const saved = await usbLink.setEthernetBridge('pw', { enabled: true, host: '10.0.0.8', port: 1011 });
+  assert.strictEqual(saved.bridge.host, '10.0.0.8');
+  assert.strictEqual(settings.tcp_feed_enabled, true);
+
+  await usbLink.setCloudTunnel('pw', true);
+  assert.strictEqual(settings.usb_tunnel_enabled, true);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.strictEqual(hellos, 1); // once, then it stops because the device answered
+
+  usbLink.close();
+  usbLink.setTransportFactory(null);
+});
+
+test('settings over USB: unplugging fails the waiting request', async () => {
+  FakeSerialPort.instances = [];
+  usbLink.setTransportFactory(() => FakeSerialPort);
+  await usbLink.open('/dev/ttyFAKE0');
+  const waiting = assert.rejects(() => usbLink.readNetworkOutputs('pw'), (e) => e.code === 'disconnected');
+  await new Promise((r) => setImmediate(r));
+  usbLink.close();
+  await waiting;
+  usbLink.setTransportFactory(null);
+});

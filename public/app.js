@@ -82,6 +82,7 @@
           usbPortName.textContent = '';
         }
         renderUsbReceiver(data.mode === 'usb' ? data.usbReceiver : null);
+        renderUsbNetwork(data.mode === 'usb' && connected);
         renderBle(data);
         if (data.lastError) {
           errorLine.textContent = data.lastError;
@@ -410,7 +411,7 @@
     const manageShown = isBle && data.connected;
     bleManage.classList.toggle('hidden', !manageShown);
     if (manageShown && !linkLoaded) { linkLoaded = true; loadLink(); }   // once per connection
-    if (!manageShown) linkLoaded = false;
+    if (!manageShown) { linkLoaded = false; hideBleBridge(); }
     if (!isBle) {
       bleStatus.textContent = '';
       return;
@@ -687,6 +688,131 @@
         .catch((err) => setText('ble-ctrl-status', err.message))
     );
   });
+
+  // ---- Ethernet bridge and cloud tunnel. Over Bluetooth the tunnel is the "Cloud relay" above.
+  function networkCall(path, body) {
+    return fetch(API + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!data.ok) throw new Error(data.error || 'The request failed');
+        return data;
+      });
+  }
+
+  function showBridge(prefix, bridge) {
+    $(prefix + '-bridge').classList.toggle('hidden', !bridge);
+    if (!bridge) return;
+    $(prefix + '-bridge-on').value = bridge.enabled ? 'on' : 'off';
+    $(prefix + '-bridge-host').value = bridge.host;
+    $(prefix + '-bridge-port').value = bridge.port;
+  }
+
+  function bridgeBody(prefix) {
+    return {
+      enabled: $(prefix + '-bridge-on').value === 'on',
+      host: $(prefix + '-bridge-host').value.trim(),
+      port: Number($(prefix + '-bridge-port').value),
+    };
+  }
+
+  function hideBleBridge() {
+    showBridge('ble', null);
+    setText('ble-bridge-status', '');
+  }
+
+  $('btn-ble-bridge-load').addEventListener('click', () => {
+    setText('ble-bridge-status', 'Loading…');
+    busy($('btn-ble-bridge-load'), () =>
+      networkCall('/network-outputs/read', { link: 'ble' })
+        .then((r) => {
+          showBridge('ble', r.bridge);
+          setText('ble-bridge-status', r.bridge ? '' : 'This device does not have an Ethernet bridge output.');
+        })
+        .catch((err) => setText('ble-bridge-status', err.message))
+    );
+  });
+
+  $('btn-ble-bridge-save').addEventListener('click', () => {
+    const body = bridgeBody('ble');
+    setText('ble-bridge-status', 'Saving…');
+    busy($('btn-ble-bridge-save'), () =>
+      networkCall('/network-outputs/bridge', { link: 'ble', ...body })
+        .then((r) => {
+          showBridge('ble', r.bridge);
+          setText('ble-bridge-status', 'Saved. Ethernet bridge output is ' + (body.enabled ? 'on.' : 'off.'));
+        })
+        .catch((err) => setText('ble-bridge-status', err.message))
+    );
+  });
+
+  function showUsbTunnel(tunnel) {
+    $('usb-tunnel').classList.toggle('hidden', !tunnel);
+    if (!tunnel) return;
+    setText('usb-tunnel-now', 'On the device now: ' + (tunnel.enabled ? 'on' : 'off') +
+      (tunnel.enabled && tunnel.required ? '. ScoreRelay Bridge uses it, so it stays on while the device is in Bridge mode.' : '.'));
+    $('btn-usb-tunnel-on').classList.toggle('hidden', tunnel.enabled);
+    $('btn-usb-tunnel-off').classList.toggle('hidden', !tunnel.enabled || tunnel.required);
+  }
+
+  function renderUsbNetwork(shown) {
+    const box = $('usb-network');
+    if (!shown && !box.classList.contains('hidden')) {
+      showBridge('usb', null);
+      showUsbTunnel(null);
+      $('usb-net-password').value = '';
+      setText('usb-net-status', '');
+    }
+    box.classList.toggle('hidden', !shown);
+  }
+
+  $('btn-usb-net-load').addEventListener('click', () => {
+    setText('usb-net-status', 'Loading…');
+    busy($('btn-usb-net-load'), () =>
+      networkCall('/network-outputs/read', { link: 'usb', password: $('usb-net-password').value })
+        .then((r) => {
+          showBridge('usb', r.bridge);
+          showUsbTunnel(r.tunnel);
+          setText('usb-net-status', r.bridge || r.tunnel ? '' : 'This device does not have these settings.');
+        })
+        .catch((err) => setText('usb-net-status', err.message))
+    );
+  });
+
+  $('btn-usb-bridge-save').addEventListener('click', () => {
+    const body = bridgeBody('usb');
+    setText('usb-net-status', 'Saving…');
+    busy($('btn-usb-bridge-save'), () =>
+      networkCall('/network-outputs/bridge', { link: 'usb', password: $('usb-net-password').value, ...body })
+        .then((r) => {
+          showBridge('usb', r.bridge);
+          setText('usb-net-status', 'Saved. Ethernet bridge output is ' + (body.enabled ? 'on.' : 'off.'));
+        })
+        .catch((err) => setText('usb-net-status', err.message))
+    );
+  });
+
+  function setUsbTunnel(enabled) {
+    if (!confirm(enabled
+      ? 'Turn on the cloud tunnel and restart the device?'
+      : 'Turn off the cloud tunnel and restart the device? A device with no network of its own goes offline in the cloud.')) return;
+    const button = enabled ? $('btn-usb-tunnel-on') : $('btn-usb-tunnel-off');
+    setText('usb-net-status', 'Saving…');
+    busy(button, () =>
+      networkCall('/usb/tunnel', { password: $('usb-net-password').value, enabled })
+        .then(() => {
+          showUsbTunnel({ enabled, required: false });
+          setText('usb-net-status', 'Saved. The device is restarting, and reconnects on its own in a few seconds.');
+        })
+        .catch((err) => setText('usb-net-status', err.message))
+    );
+  }
+
+  $('btn-usb-tunnel-on').addEventListener('click', () => setUsbTunnel(true));
+  $('btn-usb-tunnel-off').addEventListener('click', () => setUsbTunnel(false));
 
   // ---- Firmware update: the device fetches and installs it; this only asks. No progress polling while it
   // downloads (extra requests to a busy device can make the update fail); it restarts by itself and the session reconnects.
